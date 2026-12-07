@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUFFET DAVIDE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --ink:#0b0b0b; --paper:#f1ecdd; --pink:#ff2e88; --yellow:#ffe600; --acid:#9dff00; --white:#fffdf6;
+  --head:'Anton',Impact,'Arial Narrow Bold',sans-serif;
+  --type:'Special Elite','Courier New',monospace;
+  --marker:'Permanent Marker','Comic Sans MS',cursive;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--ink);font-family:var(--type);font-size:15px}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+
+#app{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,26vw,430px);height:100vh;height:100dvh}
+
+/* ---------- MAP ---------- */
+#mapwrap{position:relative;overflow:hidden;border-right:6px solid var(--ink)}
+#map{position:absolute;inset:0;background:var(--paper)}
+.leaflet-container{background:var(--paper);font-family:var(--type)}
+.leaflet-tile-pane{filter:grayscale(1) contrast(1.55) brightness(1.02);mix-blend-mode:multiply}
+#halftone{position:absolute;inset:0;pointer-events:none;z-index:450;background-image:radial-gradient(rgba(0,0,0,.2) 1px,transparent 1.4px);background-size:5px 5px;mix-blend-mode:multiply;opacity:.55}
+#grain{position:absolute;inset:0;pointer-events:none;z-index:451;opacity:.22;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.1 -.35'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>")}
+.leaflet-control-zoom{border:3px solid var(--ink)!important;border-radius:0!important;box-shadow:5px 5px 0 var(--ink)!important}
+.leaflet-control-zoom a{border-radius:0!important;background:var(--yellow)!important;color:var(--ink)!important;font-family:var(--head)!important;border-bottom:3px solid var(--ink)!important}
+.leaflet-control-zoom a:last-child{border-bottom:0!important}
+.leaflet-control-attribution{font-size:10px!important;background:var(--white)!important;border-top:2px solid var(--ink);border-left:2px solid var(--ink)}
+
+.pin{position:relative;width:30px;height:30px}
+.pin b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--head);font-size:15px;font-weight:400;color:var(--ink);background:var(--c);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);transform:rotate(var(--r));transition:transform .12s,box-shadow .12s}
+.pin:hover b,.pin.hot b{transform:rotate(0) scale(1.25);box-shadow:5px 5px 0 var(--ink)}
+.pin.sel b{transform:rotate(0) scale(1.55);background:var(--ink);color:var(--yellow);box-shadow:0 0 0 4px var(--yellow),0 0 0 7px var(--ink)}
+.pin.dim{opacity:.18}
+.leaflet-marker-icon.on-top{z-index:9999!important}
+
+#stamp{position:absolute;left:16px;bottom:22px;z-index:500;font-family:var(--marker);font-size:20px;color:var(--pink);transform:rotate(-4deg);border:3px solid var(--pink);padding:4px 12px;background:rgba(255,253,246,.85);pointer-events:none}
+
+/* ---------- DETAIL CARD ---------- */
+#card{position:absolute;top:22px;right:22px;width:min(390px,calc(100% - 44px));max-height:calc(100% - 60px);overflow:auto;z-index:1100;background:var(--white);border:4px solid var(--ink);box-shadow:9px 9px 0 var(--ink);padding:22px 20px 18px;transform:rotate(-1.2deg) translateY(-12px);opacity:0;pointer-events:none;transition:transform .16s,opacity .16s}
+#card.open{opacity:1;pointer-events:auto;transform:rotate(-1.2deg)}
+#card::before{content:"";position:absolute;top:-15px;left:38%;width:110px;height:28px;background:rgba(255,230,0,.82);border:1px solid rgba(0,0,0,.25);transform:rotate(3deg)}
+#card .x{position:absolute;top:8px;right:8px;width:32px;height:32px;border:3px solid var(--ink);background:var(--pink);font-family:var(--head);font-size:16px;line-height:1}
+#card .x:hover{background:var(--ink);color:var(--yellow)}
+#card .num{font-family:var(--head);font-size:13px;letter-spacing:.12em;background:var(--ink);color:var(--yellow);display:inline-block;padding:3px 8px}
+#card h2{font-family:var(--head);font-weight:400;font-size:44px;line-height:.95;text-transform:uppercase;margin:10px 0 8px;word-break:break-word}
+#card .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tag{font-family:var(--head);font-size:12px;letter-spacing:.08em;text-transform:uppercase;border:2px solid var(--ink);padding:2px 7px;background:var(--c,var(--white))}
+#card p.desc{font-size:15px;line-height:1.45;margin-bottom:12px}
+#card .davide{font-family:var(--marker);font-size:19px;line-height:1.2;background:var(--yellow);border:3px solid var(--ink);padding:8px 10px;margin:0 -6px 12px;transform:rotate(1.2deg)}
+#card .davide small{display:block;font-family:var(--head);font-size:11px;letter-spacing:.14em;margin-bottom:2px}
+#card .addr{font-size:14px;border-top:3px dashed var(--ink);padding-top:10px;margin-bottom:6px}
+#card .links{display:flex;gap:8px;margin-top:12px}
+#card .links a{flex:1;text-align:center;text-decoration:none;font-family:var(--head);font-size:15px;letter-spacing:.06em;text-transform:uppercase;border:3px solid var(--ink);padding:8px 6px;background:var(--pink);box-shadow:4px 4px 0 var(--ink)}
+#card .links a.alt{background:var(--white)}
+#card .links a:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+
+/* ---------- SIDEBAR ---------- */
+#side{display:flex;flex-direction:column;min-height:0;background:var(--yellow);background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.035) 0 2px,transparent 2px 9px)}
+header{padding:16px 16px 12px;border-bottom:6px solid var(--ink);background:var(--pink);position:relative}
+h1{font-family:var(--head);font-weight:400;line-height:1;display:flex;flex-wrap:wrap;gap:3px 0;align-items:center}
+h1 span{display:inline-block;font-size:34px;padding:1px 5px 0;margin-right:2px;background:var(--ink);color:var(--white);text-transform:uppercase}
+h1 span:nth-child(3n+1){background:var(--white);color:var(--ink);transform:rotate(-4deg);font-family:var(--type);font-weight:700}
+h1 span:nth-child(3n+2){background:var(--yellow);color:var(--ink);transform:rotate(3deg) translateY(-2px)}
+h1 span:nth-child(4n){font-family:var(--marker);transform:rotate(-2deg);background:var(--ink);color:var(--pink)}
+h1 i{flex-basis:100%;height:0}
+header p{margin-top:10px;font-size:13px;line-height:1.35}
+header p.sub{font-family:var(--marker);font-size:21px;line-height:1.1;display:inline-block;background:var(--ink);color:var(--yellow);padding:4px 10px 3px;transform:rotate(-1.5deg)}
+#bar{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:4px solid var(--ink);background:var(--white)}
+.chip{font-family:var(--head);font-size:13px;letter-spacing:.07em;text-transform:uppercase;border:3px solid var(--ink);background:var(--c,var(--white));padding:3px 8px 2px;box-shadow:3px 3px 0 var(--ink)}
+.chip:hover{transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
+.chip.on{background:var(--ink);color:var(--yellow);transform:translate(3px,3px);box-shadow:none}
+.chip.dice{margin-left:auto;background:var(--ink);color:var(--white);font-family:var(--marker);text-transform:none;letter-spacing:0;font-size:14px;transform:rotate(-2deg)}
+.chip.dice:hover{color:var(--pink)}
+#list{flex:1;min-height:0;overflow-y:auto;list-style:none;padding:10px 12px 30px;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
+#list li{display:grid;grid-template-columns:38px 1fr;gap:10px;align-items:start;padding:9px 10px;margin-bottom:8px;background:var(--white);border:3px solid var(--ink);cursor:pointer;transform:rotate(var(--r));transition:transform .1s,box-shadow .1s}
+#list li:hover,#list li.hot{transform:rotate(0) translate(-3px,-3px);box-shadow:6px 6px 0 var(--ink)}
+#list li.sel{background:var(--ink);color:var(--white);transform:rotate(0);box-shadow:6px 6px 0 var(--pink)}
+#list li.sel .hood{color:var(--yellow)}
+#list .n{font-family:var(--head);font-size:17px;width:34px;height:34px;display:grid;place-items:center;border:3px solid var(--ink);background:var(--c);color:var(--ink);transform:rotate(-5deg)}
+#list li.sel .n{border-color:var(--white)}
+#list h3{font-family:var(--head);font-weight:400;font-size:21px;line-height:1.05;text-transform:uppercase;letter-spacing:.01em}
+#list .hood{font-size:12.5px;margin-top:3px;color:#444}
+#list .hood em{font-family:var(--marker);font-style:normal;color:var(--pink);font-size:13.5px}
+#list li.sel .hood em{color:var(--pink)}
+#foot{font-size:11px;padding:6px 12px;border-top:4px solid var(--ink);background:var(--ink);color:var(--white);display:flex;justify-content:space-between;gap:10px}
+#foot kbd{font-family:var(--head);background:var(--yellow);color:var(--ink);padding:0 4px}
+
+@media (max-width:820px){
+  #app{grid-template-columns:1fr;grid-template-rows:52vh 1fr}
+  #mapwrap{border-right:0;border-bottom:6px solid var(--ink)}
+  h1 span{font-size:24px} header p.sub{font-size:15px;margin-top:6px} header{padding:10px 12px}
+  #card{top:10px;right:10px;width:calc(100% - 20px);max-height:calc(100% - 20px)} #card h2{font-size:32px}
+  #stamp,#foot{display:none}
+}
+</style>
+</head>
+<body>
+<div id="js-errors" style="position:fixed;top:0;left:0;right:0;background:#fee;color:#900;font:11px monospace;padding:6px;z-index:9999;display:none;white-space:pre-wrap"></div>
+<script>
+  window.addEventListener('error', e => { const el = document.getElementById('js-errors'); el.style.display = 'block'; el.textContent += `${e.message} @ ${e.filename}:${e.lineno}\n`; });
+  window.addEventListener('unhandledrejection', e => { const el = document.getElementById('js-errors'); el.style.display = 'block'; el.textContent += `Unhandled: ${e.reason}\n`; });
+</script>
+
+<div id="app">
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="halftone"></div>
+    <div id="grain"></div>
+    <div id="stamp">mangia qui, non altrove</div>
+    <aside id="card" aria-live="polite"></aside>
+  </div>
+  <div id="side">
+    <header>
+      <h1 id="title"></h1>
+      <p class="sub">Paris sous le comptoir</p>
+    </header>
+    <div id="bar"></div>
+    <ul id="list"></ul>
+    <div id="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> scorri · <kbd>esc</kbd> chiudi</span></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CATS = {
+  bistrot: {label:'Bistrot', color:'#ff2e88'},
+  italia:  {label:'Pizza & Italia', color:'#ffe600'},
+  asia:    {label:'Asia', color:'#9dff00'},
+  banco:   {label:'Banconi', color:'#fffdf6'},
+};
+
+const PLACES = [
+  {id:'lissit', name:'Lissit', cat:'bistrot', arr:'11e', hood:'Folie-Méricourt', addr:'48 rue de la Folie-Méricourt, 75011', lat:48.863838, lng:2.372190, tags:['bistrot','vino','€€'],
+   desc:'Piccolo bar-ristorante guidato da un sommelier: piatti da bistrot moderno e una carta dei vini presa sul serio. Nella selezione Michelin. Solo cena, in settimana.'},
+  {id:'quedubon', name:'Quedubon', cat:'bistrot', arr:'19e', hood:'Buttes-Chaumont', addr:'22 rue du Plateau, 75019', lat:48.878111, lng:2.384352, tags:['bistrot','cave','vini naturali','€€'],
+   desc:'Bistrot-cave a due passi dalle Buttes-Chaumont. Cucina di tradizione senza paura: fegato, cervella, selvaggina, animelle e vol-au-vent, con una carta dei vini fuori misura.'},
+  {id:'paulownia', name:'Paulownia', cat:'bistrot', arr:'20e', hood:'Avron / Buzenval', addr:'15 rue des Vignoles, 75020', lat:48.853583, lng:2.398820, tags:['bistrot','cucina moderna','€€€'],
+   desc:'Il bistrot dello chef Geoffrey Belin e della sommelier Tess Duteil: cucina sincera e precisa. Aperto nel 2023, riaperto nel 2025 dopo i lavori.'},
+  {id:'cypsele', name:'Cypsèle', cat:'bistrot', arr:'4e', hood:'Île Saint-Louis', addr:'11 rue des Deux Ponts, 75004', lat:48.851562, lng:2.356198, tags:['auberge','degustazione','€€€€'],
+   desc:'Auberge sull\'Île Saint-Louis che tiene insieme il selvatico e l\'urbano. Menu fisso, circa 85 € a pranzo e 145 € a cena, da mercoledì a sabato. Prenotare è obbligatorio.'},
+  {id:'lazaro', name:'Lazaro Tre', cat:'italia', arr:'11e', hood:'Parmentier / Ménilmontant', addr:'4 cité Griset, 75011', lat:48.866593, lng:2.379024, tags:['pizza','lievito madre'],
+   desc:'Pizza a lievito madre nascosta dentro un loft in fondo a una cité dell\'11e. Il nome viene dal lievito, resuscitato tre volte. Aperta solo giovedì, venerdì e sabato sera.'},
+  {id:'oobatz', name:'Oobatz', cat:'italia', arr:'11e', hood:'Ménilmontant', addr:'4 bis avenue Jean Aicard, 75011', lat:48.864632, lng:2.381697, tags:['pizza','lievito madre'],
+   desc:'La pizzeria di Dan Pearson: impasto a lievito madre e una delle pizze più celebrate di Parigi. Solo cena, meglio prenotare online.'},
+  {id:'rori', name:'Rori', cat:'italia', arr:'11e', hood:'Couronnes', addr:'96 rue Jean-Pierre Timbaud, 75011', lat:48.867769, lng:2.378001, tags:['pizza al trancio','vini vivi'],
+   desc:'Tranci a metà strada tra New York e Roma, piattini da bistrot e vini vivi, dalla squadra di Bouche. Aperto nel 2024.'},
+  {id:'derive', name:'La Dérive', cat:'banco', arr:'10e', hood:'Belleville', addr:'38 rue de Sambre-et-Meuse, 75010', lat:48.874540, lng:2.372788, tags:['bar','birra artigianale','piattini'],
+   desc:'Bar d\'angolo a Belleville che produce le proprie birre: bella atmosfera e piatti fatti bene per accompagnare le pinte.'},
+  {id:'jip', name:'Jip', cat:'asia', arr:'11e', hood:'Voltaire / Roquette', addr:'112 rue de la Roquette, 75011', lat:48.856889, lng:2.378371, tags:['coreano','€€'],
+   desc:'La "casa" dello chef Esu Lee: sala minuscola e spoglia, cucina coreana con innesti francesi (cardoncelli, jalapeño e béarnaise). Aperto a gennaio 2025.'},
+  {id:'laosiam', name:'Lao Siam', cat:'asia', arr:'19e', hood:'Belleville', addr:'49 rue de Belleville, 75019', lat:48.873135, lng:2.380882, tags:['thai','laotiano','Bib Gourmand'],
+   desc:'Istituzione thai e laotiana di rue de Belleville, Bib Gourmand Michelin. Pranzo e cena.'},
+  {id:'pacifique', name:'Le Pacifique', cat:'asia', arr:'19e', hood:'Belleville', addr:'35 rue de Belleville, 75019', lat:48.872965, lng:2.379601, tags:['cantonese','dim sum','fino a tardi'], note:'cinese a Belleville',
+   desc:'Cantonese storico, aperto dal 1983: anatra laccata e dim sum da dividere, con servizio continuo dalla tarda mattina a notte fonda.'},
+  {id:'arlequin', name:'L\'Arlequin', cat:'bistrot', arr:'10e', hood:'Strasbourg-Saint-Denis', addr:'33 rue du Faubourg Saint-Martin, 75010', lat:48.870366, lng:2.356202, tags:['bistrot moderno'],
+   desc:'Bistrot moderno aperto a novembre 2025 da Pierre Wolff (ex Bambino), Alexandre Viala e Victor Rogier.'},
+  {id:'rigmarole', name:'Le Rigmarole', cat:'bistrot', arr:'11e', hood:'Oberkampf', addr:'10 rue du Grand Prieuré, 75011', lat:48.865167, lng:2.369057, tags:['cucina d\'autore'],
+   desc:'La tavola di Robert Compagnon e Jessica Yang, tra le più amate dell\'11e. Formula e orari sono cambiati più volte: controllare il sito prima di muoversi.'},
+  {id:'dents', name:'Dents de Loup', cat:'banco', arr:'9e', hood:'Anvers / Barbès', addr:'75 rue Marguerite de Rochechouart, 75009', lat:48.881500, lng:2.346427, tags:['macelleria','salumi','bancone'],
+   desc:'Macelleria e salumeria artigianale con bancone di quartiere, vicino allo square d\'Anvers: la salsiccia con il purè. Aperta a gennaio 2026, da martedì a sabato, 10-20.'},
+  {id:'resistants', name:'Les Résistants, Le Comptoir', cat:'bistrot', arr:'10e', hood:'Château d\'Eau', addr:'18 rue du Château d\'Eau, 75010', lat:48.870055, lng:2.360525, tags:['bancone','vino','menu pranzo'],
+   desc:'Il bancone dei Résistants: bistronomia da piccoli produttori, più di mille vini in carta e un menu di mezzogiorno sui 25 €. Non si prenota.'},
+  {id:'dilia', name:'Dilia', cat:'italia', arr:'20e', hood:'Ménilmontant', addr:'1 rue d\'Eupatoria, 75020', lat:48.868624, lng:2.386274, tags:['italiano','cucina creativa','terrazza'],
+   desc:'L\'italiano d\'autore dello chef Michele Farnesi: cucina creativa a menu, nella selezione Michelin 2026. Meglio prenotare.'},
+  {id:'passerini', name:'Passerini', cat:'italia', arr:'12e', hood:'Ledru-Rollin', addr:'65 rue Traversière, 75012', lat:48.849446, lng:2.374850, tags:['trattoria','pasta'],
+   desc:'La trattoria di Giovanni Passerini, da anni tra le migliori tavole di Parigi, italiane e non. Chiusa domenica e lunedì, sempre piena: prenotare con anticipo.'},
+  {id:'grandbain', name:'Le Grand Bain', cat:'bistrot', arr:'20e', hood:'Belleville', addr:'14 rue Dénoyez, 75020', lat:48.871630, lng:2.378594, tags:['piattini','vini naturali','solo cena'],
+   desc:'Bistrot di piattini da dividere e vini naturali in rue Dénoyez, la via dei graffiti di Belleville. Solo la sera, da mercoledì a domenica.'},
+  {id:'ritz', name:'Ritz Paris Le Comptoir', cat:'banco', arr:'1er', hood:'Vendôme / Madeleine', addr:'38 rue Cambon, 75001', lat:48.868848, lng:2.327470, tags:['pasticceria','da asporto'], note:'per le madeleines e i paninetti',
+   desc:'La pasticceria-coffee shop del Ritz firmata François Perret, sul retro dell\'hotel: madeleine, viennoiserie lunghe e sandwich. Dalle 8 alle 19.'},
+  {id:'donghuong', name:'Dong Huong', cat:'asia', arr:'11e', hood:'Belleville', addr:'14 rue Louis Bonnet, 75011', lat:48.871224, lng:2.376815, tags:['vietnamita','pho'],
+   desc:'Il pioniere dei vietnamiti di Belleville, della famiglia Ta dal 1984: pho, bo bun e nem. Servizio continuo, chiuso il martedì.'},
+  {id:'loan', name:'Asian Soupe (Loan)', cat:'asia', arr:'10e', hood:'Belleville', addr:'25 boulevard de la Villette, 75010', lat:48.873407, lng:2.375142, tags:['vietnamita','zuppe'],
+   desc:'Piccolo vietnamita sul boulevard, segnalato per il phở tái e i chả giò.'},
+  {id:'saigon', name:'Saigon Sandwich', cat:'asia', arr:'11e', hood:'Belleville', addr:'8 rue de la Présentation, 75011', lat:48.871424, lng:2.376368, tags:['bánh mì','pochi euro','solo di giorno'], note:'bánh mì saucisse laotienne',
+   desc:'Minuscolo banco di bánh mì, pochi euro a panino. Chiude nel pomeriggio: andarci a pranzo.'},
+];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rot = i => ((i * 37) % 7 - 3) * 0.9;   // rotazione deterministica, da -2.7 a 2.7 gradi
+
+// ----- titolo ransom-note
+$('#title').innerHTML = ['BUFFET','DAVIDE'].map(w => [...w].map(c => `<span>${c}</span>`).join('')).join('<i></i>');
+
+// ----- mappa
+const map = L.map('map', {zoomControl:false, zoomSnap:.25}).setView([48.866, 2.37], 13.5);
+L.control.zoom({position:'topleft'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:19, attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const state = {sel:null, cat:null};
+const markers = {}, items = {};
+
+PLACES.forEach((p, i) => {
+  p.n = i + 1;
+  const c = CATS[p.cat].color;
+  const icon = L.divIcon({className:'', iconSize:[30,30], iconAnchor:[15,15],
+    html:`<div class="pin" data-id="${p.id}" style="--c:${c};--r:${rot(i) * 3}deg"><b>${p.n}</b></div>`});
+  const m = L.marker([p.lat, p.lng], {icon, title:p.name, riseOnHover:true}).addTo(map);
+  m.on('click', () => select(p.id, {scroll:true}));
+  m.on('mouseover', () => hot(p.id, true));
+  m.on('mouseout', () => hot(p.id, false));
+  markers[p.id] = m;
+
+  const li = document.createElement('li');
+  li.dataset.id = p.id;
+  li.style.setProperty('--r', rot(i) * 0.35 + 'deg');
+  li.innerHTML = `<div class="n" style="--c:${c}">${p.n}</div><div><h3>${esc(p.name)}</h3><div class="hood">${esc(p.arr)} · ${esc(p.hood)}${p.note ? ` · <em>${esc(p.note)}</em>` : ''}</div></div>`;
+  li.addEventListener('click', () => select(p.id));
+  li.addEventListener('mouseenter', () => hot(p.id, true));
+  li.addEventListener('mouseleave', () => hot(p.id, false));
+  $('#list').appendChild(li);
+  items[p.id] = li;
+});
+
+const pinEl = id => markers[id].getElement()?.querySelector('.pin');
+
+function hot(id, on){
+  pinEl(id)?.classList.toggle('hot', on);
+  items[id].classList.toggle('hot', on);
+  markers[id].getElement()?.classList.toggle('on-top', on || state.sel === id);
+}
+
+// ----- filtri
+const bar = $('#bar');
+function chip(label, key, color){
+  const b = document.createElement('button');
+  b.className = 'chip'; b.textContent = label; b.dataset.cat = key ?? '';
+  if (color) b.style.setProperty('--c', color);
+  b.addEventListener('click', () => setCat(key));
+  bar.appendChild(b);
+}
+chip('Tutti', null);
+Object.entries(CATS).forEach(([k, v]) => chip(v.label, k, v.color));
+const dice = document.createElement('button');
+dice.className = 'chip dice'; dice.textContent = 'dove mangio?';
+dice.addEventListener('click', () => {
+  const pool = visible().filter(p => p.id !== state.sel);
+  if (pool.length) select(pool[Math.floor(Math.random() * pool.length)].id, {scroll:true});
+});
+bar.appendChild(dice);
+
+const visible = () => PLACES.filter(p => !state.cat || p.cat === state.cat);
+
+function setCat(cat, opts = {}){
+  state.cat = cat || null;
+  bar.querySelectorAll('.chip[data-cat]').forEach(b => b.classList.toggle('on', (b.dataset.cat || null) === state.cat));
+  PLACES.forEach(p => {
+    const show = !state.cat || p.cat === state.cat;
+    items[p.id].style.display = show ? '' : 'none';
+    pinEl(p.id)?.classList.toggle('dim', !show);
+  });
+  if (state.sel && !visible().some(p => p.id === state.sel)) select(null);
+  if (!opts.silent){ if (!state.sel) fit(); sync(); }
+}
+
+function fit(){
+  const pts = visible().map(p => [p.lat, p.lng]);
+  if (pts.length) map.flyToBounds(pts, {padding:[60,60], maxZoom:16, duration:.6});
+}
+
+// ----- selezione + card
+const card = $('#card');
+function select(id, opts = {}){
+  if (state.sel){ pinEl(state.sel)?.classList.remove('sel'); items[state.sel].classList.remove('sel'); markers[state.sel].getElement()?.classList.remove('on-top'); }
+  state.sel = id;
+  if (!id){ card.classList.remove('open'); sync(); return; }
+  const p = PLACES.find(x => x.id === id);
+  pinEl(id)?.classList.add('sel'); markers[id].getElement()?.classList.add('on-top');
+  items[id].classList.add('sel');
+  if (opts.scroll) items[id].scrollIntoView({block:'nearest', behavior:'smooth'});
+
+  const q = encodeURIComponent(`${p.name} ${p.addr} Paris`);
+  const c = CATS[p.cat];
+  card.innerHTML = `
+    <button class="x" aria-label="Chiudi">X</button>
+    <span class="num">N° ${String(p.n).padStart(2,'0')} / ${PLACES.length}</span>
+    <h2>${esc(p.name)}</h2>
+    <div class="tags"><span class="tag" style="--c:${c.color}">${esc(c.label)}</span>${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+    ${p.note ? `<div class="davide"><small>DAVIDE DICE</small>${esc(p.note)}</div>` : ''}
+    <p class="desc">${esc(p.desc)}</p>
+    <div class="addr">${esc(p.addr)} Paris · ${esc(p.hood)}</div>
+    <div class="links">
+      <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Maps</a>
+      <a class="alt" href="https://www.google.com/maps/dir/?api=1&destination=${q}" target="_blank" rel="noopener">Portami lì</a>
+    </div>`;
+  card.querySelector('.x').addEventListener('click', () => select(null));
+  card.classList.add('open'); card.scrollTop = 0;
+
+  // centra il punto nella parte di mappa non coperta dalla card
+  const z = Math.max(map.getZoom(), 15.5);
+  const wide = $('#mapwrap').clientWidth > 820;
+  const target = map.unproject(map.project([p.lat, p.lng], z).add(wide ? [card.offsetWidth / 2, 0] : [0, -120]), z);
+  map.flyTo(target, z, {duration: opts.instant ? 0 : .6, animate: !opts.instant});
+  sync();
+}
+
+// ----- stato nell'URL (?select=id&cat=asia)
+function sync(){
+  const u = new URLSearchParams();
+  if (state.sel) u.set('select', state.sel);
+  if (state.cat) u.set('cat', state.cat);
+  const s = u.toString();
+  try { history.replaceState(null, '', s ? '?' + s : location.pathname); } catch (e) { /* file:// in alcuni browser */ }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') return select(null);
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const v = visible(); if (!v.length) return;
+  const i = v.findIndex(p => p.id === state.sel);
+  const j = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : -1) + v.length) % v.length;
+  select(v[j].id, {scroll:true});
+});
+map.on('click', () => select(null));
+
+// ----- avvio
+const init = new URLSearchParams(location.search);
+map.fitBounds(PLACES.map(p => [p.lat, p.lng]), {padding:[60,60], animate:false});
+if (CATS[init.get('cat')]) setCat(init.get('cat'), {silent:true}); else setCat(null, {silent:true});
+if (state.cat && !init.get('select')) map.fitBounds(visible().map(p => [p.lat, p.lng]), {padding:[60,60], maxZoom:16, animate:false});
+if (items[init.get('select')]) select(init.get('select'), {scroll:true, instant:true});
+</script>
+</body>
+</html>
